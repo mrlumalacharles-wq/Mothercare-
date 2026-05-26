@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mother Care School System</title>
+<style>
+body{
+font-family:Arial,sans-serif;
+margin:0;
+background:#eef2ff;
+}
+.hidden{display:none;}
+.login{
+min-height:100vh;
+display:flex;
+justify-content:center;
+align-items:center;
+padding:20px;
+}
+.card{
+background:white;
+padding:30px;
+border-radius:20px;
+width:100%;
+max-width:450px;
+box-shadow:0 5px 25px rgba(0,0,0,0.1);
+}
+input,select,button{
+width:100%;
+padding:12px;
+margin-top:10px;
+border-radius:10px;
+border:1px solid #ccc;
+}
+button{
+background:#1e3a8a;
+color:white;
+border:none;
+cursor:pointer;
+}
+.dashboard{
+padding:20px;
+}
+.top{
+background:#1e3a8a;
+color:white;
+padding:20px;
+border-radius:15px;
+margin-bottom:20px;
+}
+.section{
+background:white;
+padding:20px;
+border-radius:15px;
+margin-bottom:20px;
+}
+table{
+width:100%;
+border-collapse:collapse;
+}
+th,td{
+border:1px solid #ddd;
+padding:10px;
+}
+th{
+background:#1e3a8a;
+color:white;
+}
+.photo{
+width:60px;
+height:60px;
+object-fit:cover;
+border-radius:10px;
+}
+.badge{
+padding:5px 10px;
+border-radius:8px;
+color:white;
+font-size:12px;
+}
+.d1{background:green;}
+.d2{background:#15803d;}
+.c3,.c4{background:#2563eb;}
+.c5,.c6{background:#d97706;}
+.other{background:#555;}
+.report{
+background:white;
+padding:25px;
+border-radius:20px;
+}
+.subject{
+display:grid;
+grid-template-columns:2fr 1fr 1fr 2fr;
+gap:10px;
+margin-bottom:10px;
+}
+@media print{
+.no-print{display:none;}
+}
+</style>
+</head>
+<body>
+
+<div class="login" id="loginPage">
+<div class="card">
+<h1>Mother Care School</h1>
+<p>Report Management System</p>
+
+<select id="role">
+<option value="admin">Admin</option>
+<option value="teacher">Teacher</option>
+</select>
+
+<input type="text" id="username" placeholder="Username">
+<input type="password" id="password" placeholder="Password">
+
+<button onclick="login()">Login</button>
+
+<p><b>Admin Login</b></p>
+<p>Username: admin</p>
+<p>Password: admin123</p>
+</div>
+</div>
+
+<div class="dashboard hidden" id="adminPage">
+<div class="top">
+<h2>Admin Dashboard</h2>
+<button onclick="logout()" class="no-print">Logout</button>
+</div>
+
+<div class="section">
+<h3>Register Learner</h3>
+<input type="text" id="learnerName" placeholder="Learner Name">
+<input type="text" id="learnerClass" placeholder="Class">
+<input type="file" id="learnerPhoto" accept="image/*">
+<button onclick="registerLearner()">Save Learner</button>
+</div>
+
+<div class="section">
+<h3>Register Teacher</h3>
+<input type="text" id="teacherName" placeholder="Teacher Name">
+<input type="text" id="teacherUsername" placeholder="Username">
+<input type="password" id="teacherPassword" placeholder="Password">
+<input type="text" id="teacherClass" placeholder="Assigned Class">
+<button onclick="registerTeacher()">Save Teacher</button>
+</div>
+
+<div class="section">
+<h3>Learners</h3>
+<table>
+<thead>
+<tr>
+<th>Photo</th>
+<th>ID</th>
+<th>Name</th>
+<th>Class</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody id="learnerTable"></tbody>
+</table>
+</div>
+
+<div id="reportArea"></div>
+</div>
+
+<div class="dashboard hidden" id="teacherPage">
+<div class="top">
+<h2>Teacher Dashboard</h2>
+<button onclick="logout()" class="no-print">Logout</button>
+</div>
+
+<div class="section">
+<h3>Assigned Learners</h3>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Class</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody id="teacherTable"></tbody>
+</table>
+</div>
+
+<div id="teacherReport"></div>
+</div>
+
+<script>
+const SUBJECTS=['English','Mathematics','Science','Social Studies'];
+
+if(!localStorage.getItem('teachers')){
+localStorage.setItem('teachers',JSON.stringify([]));
+}
+
+if(!localStorage.getItem('learners')){
+localStorage.setItem('learners',JSON.stringify([]));
+}
+
+if(!localStorage.getItem('marks')){
+localStorage.setItem('marks',JSON.stringify({}));
+}
+
+function login(){
+
+const role=document.getElementById('role').value;
+const username=document.getElementById('username').value;
+const password=document.getElementById('password').value;
+
+if(role==='admin'){
+
+if(username==='admin' && password==='admin123'){
+document.getElementById('loginPage').classList.add('hidden');
+document.getElementById('adminPage').classList.remove('hidden');
+loadLearners();
+return;
+}
+
+alert('Wrong admin login');
+}
+
+if(role==='teacher'){
+
+const teachers=JSON.parse(localStorage.getItem('teachers'));
+
+const found=teachers.find(t=>t.username===username && t.password===password);
+
+if(found){
+
+localStorage.setItem('currentTeacher',JSON.stringify(found));
+
+document.getElementById('loginPage').classList.add('hidden');
+document.getElementById('teacherPage').classList.remove('hidden');
+
+loadTeacherLearners(found.assignedClass);
+
+return;
+}
+
+alert('Wrong teacher login');
+}
+}
+
+function logout(){
+location.reload();
+}
+
+function generateLearnerId(){
+const learners=JSON.parse(localStorage.getItem('learners'));
+return 'MCPS-'+String(learners.length+1).padStart(4,'0');
+}
+
+function registerLearner(){
+
+const name=document.getElementById('learnerName').value;
+const learnerClass=document.getElementById('learnerClass').value;
+const photo=document.getElementById('learnerPhoto').files[0];
+
+if(!name || !learnerClass){
+alert('Fill all learner fields');
+return;
+}
+
+const learners=JSON.parse(localStorage.getItem('learners'));
+
+const learnerId=generateLearnerId();
+
+const reader=new FileReader();
+
+reader.onload=function(e){
+
+learners.push({
+id:Date.now(),
+learnerId,
+name,
+learnerClass,
+photo:e.target.result
+});
+
+localStorage.setItem('learners',JSON.stringify(learners));
+
+alert('Learner Registered');
+
+loadLearners();
+
+};
+
+if(photo){
+reader.readAsDataURL(photo);
+}else{
+
+learners.push({
+id:Date.now(),
+learnerId,
+name,
+learnerClass,
+photo:''
+});
+
+localStorage.setItem('learners',JSON.stringify(learners));
+
+alert('Learner Registered');
+
+loadLearners();
+}
+}
+
+function registerTeacher(){
+
+const teachers=JSON.parse(localStorage.getItem('teachers'));
+
+teachers.push({
+name:document.getElementById('teacherName').value,
+username:document.getElementById('teacherUsername').value,
+password:document.getElementById('teacherPassword').value,
+assignedClass:document.getElementById('teacherClass').value
+});
+
+localStorage.setItem('teachers',JSON.stringify(teachers));
+
+alert('Teacher Registered');
+}
+
+function loadLearners(){
+
+const learners=JSON.parse(localStorage.getItem('learners'));
+
+const table=document.getElementById('learnerTable');
+
+table.innerHTML='';
+
+learners.forEach(l=>{
+
+const tr=document.createElement('tr');
+
+tr.innerHTML=`
+<td>${l.photo ? `<img src="${l.photo}" class="photo">` : ''}</td>
+<td>${l.learnerId}</td>
+<td>${l.name}</td>
+<td>${l.learnerClass}</td>
+<td><button onclick="openReport(${l.id})">Open</button></td>
+`;
+
+table.appendChild(tr);
+
+});
+}
+
+function loadTeacherLearners(cls){
+
+const learners=JSON.parse(localStorage.getItem('learners'));
+
+const table=document.getElementById('teacherTable');
+
+table.innerHTML='';
+
+learners.filter(l=>l.learnerClass===cls).forEach(l=>{
+
+const tr=document.createElement('tr');
+
+tr.innerHTML=`
+<td>${l.name}</td>
+<td>${l.learnerClass}</td>
+<td><button onclick="openTeacherReport(${l.id})">Enter Marks</button></td>
+`;
+
+table.appendChild(tr);
+
+});
+}
+
+function grade(score){
+
+if(score>=80)return {g:'D1',r:'Accomplished',c:'d1'};
+if(score>=70)return {g:'D2',r:'Outstanding',c:'d2'};
+if(score>=60)return {g:'C3',r:'Moderate',c:'c3'};
+if(score>=50)return {g:'C4',r:'Moderate',c:'c4'};
+if(score>=40)return {g:'C5',r:'Basic',c:'c5'};
+if(score>=30)return {g:'C6',r:'Basic',c:'c6'};
+
+return {g:'P',r:'Elementary',c:'other'};
+}
+
+function openReport(id){
+renderReport(id,'reportArea');
+}
+
+function openTeacherReport(id){
+renderReport(id,'teacherReport');
+}
+
+function renderReport(id,target){
+
+const learners=JSON.parse(localStorage.getItem('learners'));
+const learner=learners.find(l=>l.id===id);
+
+const marks=JSON.parse(localStorage.getItem('marks'));
+const learnerMarks=marks[id] || {};
+
+let htmlSubjects='';
+
+SUBJECTS.forEach(sub=>{
+
+const score=learnerMarks[sub]?.score || '';
+
+const g=score!=='' ? grade(Number(score)) : null;
+
+htmlSubjects+=`
+<div class="subject">
+<input value="${sub}" readonly>
+<input type="number" id="${id}_${sub}" value="${score}" placeholder="Marks">
+<div>${g ? `<span class="badge ${g.c}">${g.g}</span>` : ''}</div>
+<div>${g ? g.r : ''}</div>
+</div>
+`;
+
+});
+
+const html=`
+<div class="report">
+<div style="text-align:center;">
+${learner.photo ? `<img src="${learner.photo}" class="photo" style="width:120px;height:120px;">` : ''}
+<h1>MOTHER CARE SCHOOL</h1>
+<h3>Report Card</h3>
+</div>
+
+<p><b>Name:</b> ${learner.name}</p>
+<p><b>Learner ID:</b> ${learner.learnerId}</p>
+<p><b>Class:</b> ${learner.learnerClass}</p>
+
+<br>
+
+${htmlSubjects}
+
+<br>
+
+<button onclick="saveMarks(${id})" class="no-print">Save Marks</button>
+<button onclick="window.print()" class="no-print">Print Report</button>
+
+</div>
+`;
+
+document.getElementById(target).innerHTML=html;
+}
+
+function saveMarks(id){
+
+const marks=JSON.parse(localStorage.getItem('marks'));
+
+marks[id]={};
+
+SUBJECTS.forEach(sub=>{
+
+marks[id][sub]={
+score:document.getElementById(`${id}_${sub}`).value
+};
+
+});
+
+localStorage.setItem('marks',JSON.stringify(marks));
+
+alert('Marks Saved');
+}
+</script>
+
+</body>
+</html>
